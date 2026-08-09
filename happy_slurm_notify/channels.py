@@ -71,7 +71,7 @@ def _deliver(msg: EmailMessage, recipients: list[str]) -> None:
         raise DeliveryError(
             f"email delivery failed ({error}; SMTP fallback: {exc}). "
             "On many clusters only the login/submit host can send mail — see "
-            "`slurm-notify probe` to find a node that can, then pin "
+            "`happy-slurm-notify probe` to find a node that can, then pin "
             "dependency.nodelist to it."
         ) from exc
 
@@ -166,7 +166,7 @@ def deliver(cfg: dict, rendered: dict, channels: list[str]) -> tuple[list[str], 
 
 
 def push_simple(cfg: dict, title: str, body: str) -> tuple[list[str], list[str]]:
-    """Send an ad-hoc message (used by `slurm-notify ping`)."""
+    """Send an ad-hoc message (used by `happy-slurm-notify ping`)."""
     rendered = {
         "subject": title,
         "text": body,

@@ -84,7 +84,7 @@ SIGN_OFFS = [
     "— your friendly neighborhood cluster 🤖💌",
     "— sent with love from the cluster 💚",
     "— the queue, reporting in ✨",
-    "— slurm-notify, at your service 🎀",
+    "— happy-slurm-notify, at your service 🎀",
     "— beep boop, happy computing! 🤖🎈",
     "— with cheer from the compute nodes 🌟",
     "— your jobs are in good hands 🫶",

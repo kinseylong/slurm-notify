@@ -53,7 +53,7 @@ def dispatch(report: Report, cfg: dict, force: bool = False, dedupe: bool = True
         # Checked before the dedupe ledger, so a misconfigured run does not
         # burn the one chance to notify about this job.
         return {
-            "skipped": f"no channels configured in {cfg.get('_path')} — run `slurm-notify init`",
+            "skipped": f"no channels configured in {cfg.get('_path')} — run `happy-slurm-notify init`",
             "sent": [],
             "errors": [],
             "rendered": rendered,

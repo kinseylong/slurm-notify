@@ -50,7 +50,7 @@ def cmd_init(args) -> int:
 def cmd_watch(args) -> int:
     cfg = _load(args)
     if not config.active_channels(cfg):
-        print("⚠️  No channels configured. Run `slurm-notify init --email you@example.edu` first.",
+        print("⚠️  No channels configured. Run `happy-slurm-notify init --email you@example.edu` first.",
               file=sys.stderr)
         return 1
     status = 0
@@ -141,7 +141,7 @@ def cmd_sbatch(args) -> int:
     """Submit through sbatch, then attach a notifier to whatever comes back."""
     cfg = _load(args)
     if not args.sbatch_args:
-        print("usage: slurm-notify sbatch [sbatch args...] script.sh", file=sys.stderr)
+        print("usage: happy-slurm-notify sbatch [sbatch args...] script.sh", file=sys.stderr)
         return 1
     proc = subprocess.run(
         ["sbatch", "--parsable", *args.sbatch_args], capture_output=True, text=True
@@ -269,7 +269,7 @@ def cmd_doctor(args) -> int:
         print(f"{'✅' if good else '❌'} {label}{(' — ' + detail) if detail else ''}")
 
     path = Path(cfg["_path"])
-    check(f"config {path}", path.exists(), "" if path.exists() else "run `slurm-notify init`")
+    check(f"config {path}", path.exists(), "" if path.exists() else "run `happy-slurm-notify init`")
     active = config.active_channels(cfg)
     check("channels configured", bool(active), ", ".join(active) or "none enabled")
 
@@ -280,7 +280,7 @@ def cmd_doctor(args) -> int:
     if "email" in active or "sms" in active:
         check(
             "mail transport", mailer is not None,
-            mailer or "none on this host — run `slurm-notify probe` to find a "
+            mailer or "none on this host — run `happy-slurm-notify probe` to find a "
             "partition that can send mail, or use a push channel",
         )
 
@@ -309,7 +309,7 @@ def cmd_doctor(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="slurm-notify",
+        prog="happy-slurm-notify",
         description="Cheerful email/SMS/push notifications when your Slurm jobs finish. 🎉",
     )
     # Shared so --config works either before or after the subcommand. The
@@ -318,7 +318,7 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
         "--config", default=argparse.SUPPRESS,
-        help="path to config.toml (default ~/.config/slurm-notify/config.toml)",
+        help="path to config.toml (default ~/.config/happy-slurm-notify/config.toml)",
     )
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
     _sub = p.add_subparsers(dest="command", required=True)
@@ -389,7 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _implicit_sbatch(argv: list[str], subcommands: set[str]) -> list[str]:
-    """Let `slurm-notify script.sh` mean `slurm-notify sbatch script.sh`.
+    """Let `happy-slurm-notify script.sh` mean `happy-slurm-notify sbatch script.sh`.
 
     Only triggers when the first non-flag token is not a subcommand, so an
     ambiguous name can still be disambiguated by saying `sbatch` explicitly.

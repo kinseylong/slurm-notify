@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Launcher: runs the slurm_notify package straight from this checkout.
+# Launcher: runs the happy_slurm_notify package straight from this checkout.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 export PYTHONPATH="${here}${PYTHONPATH:+:${PYTHONPATH}}"
-exec python3 -m slurm_notify "$@"
+exec python3 -m happy_slurm_notify "$@"

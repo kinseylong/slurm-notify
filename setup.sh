@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Interactive first-time setup for slurm-notify.
+# Interactive first-time setup for happy-slurm-notify.
 # Asks where to send notifications, works out where they can be sent from,
 # writes the config file, and offers to send a test message.
 set -euo pipefail
 
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
-sn="${here}/bin/slurm-notify"
-config="${SLURM_NOTIFY_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/slurm-notify/config.toml}"
+sn="${here}/bin/happy-slurm-notify"
+config="${HAPPY_SLURM_NOTIFY_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/happy-slurm-notify/config.toml}"
 
 say()  { printf '%s\n' "$*"; }
 ask()  { local prompt="$1" default="${2:-}" reply
@@ -16,7 +16,7 @@ ask()  { local prompt="$1" default="${2:-}" reply
 yes_no() { local reply; read -rp "$1 [y/N]: " reply || true
            [[ "${reply:-n}" =~ ^[Yy] ]]; }
 
-say "🎀 slurm-notify setup"
+say "🎀 happy-slurm-notify setup"
 say
 
 # --- prerequisites --------------------------------------------------------

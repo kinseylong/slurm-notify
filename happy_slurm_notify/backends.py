@@ -22,10 +22,10 @@ def entry_command() -> list[str]:
     Prefers the launcher script, which sets PYTHONPATH itself and so survives
     being run by Slurm on another node with a bare environment.
     """
-    launcher = REPO_ROOT / "bin" / "slurm-notify"
+    launcher = REPO_ROOT / "bin" / "happy-slurm-notify"
     if launcher.exists():
         return [str(launcher)]
-    return [sys.executable, "-m", "slurm_notify"]
+    return [sys.executable, "-m", "happy_slurm_notify"]
 
 
 def _child_env() -> dict:

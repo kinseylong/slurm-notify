@@ -24,7 +24,7 @@ DEFAULTS = {
     "pushover": {"enabled": False, "token": "", "user": ""},
     "dependency": {
         # Empty means "use the cluster default". On clusters where only some
-        # nodes can send mail, pin these to one that can — `slurm-notify probe`
+        # nodes can send mail, pin these to one that can — `happy-slurm-notify probe`
         # finds out which.
         "partition": "",
         "nodelist": "",
@@ -40,19 +40,19 @@ class ConfigError(RuntimeError):
 
 
 def config_path() -> Path:
-    env = os.environ.get("SLURM_NOTIFY_CONFIG")
+    env = os.environ.get("HAPPY_SLURM_NOTIFY_CONFIG")
     if env:
         return Path(env)
     base = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(base) / "slurm-notify" / "config.toml"
+    return Path(base) / "happy-slurm-notify" / "config.toml"
 
 
 def state_dir() -> Path:
-    env = os.environ.get("SLURM_NOTIFY_STATE")
+    env = os.environ.get("HAPPY_SLURM_NOTIFY_STATE")
     if env:
         return Path(env)
     base = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-    return Path(base) / "slurm-notify"
+    return Path(base) / "happy-slurm-notify"
 
 
 def _merge(base: dict, override: dict) -> dict:
@@ -116,8 +116,8 @@ def should_notify(cfg: dict, state: str) -> bool:
     return state.upper() in wanted
 
 
-TEMPLATE = """# slurm-notify configuration
-# Docs: https://github.com/kinseylong/slurm-notify
+TEMPLATE = """# happy-slurm-notify configuration
+# Docs: https://github.com/kinseylong/happy-slurm-notify
 
 # "dependency" attaches a companion Slurm job that fires the moment your job
 # ends — nothing needs to stay running on the login node.
@@ -160,7 +160,7 @@ user = ""
 
 [dependency]
 # Where the companion notifier job runs. Leave empty for the cluster default.
-# If only some nodes can send mail, pin these — `slurm-notify probe` reports
+# If only some nodes can send mail, pin these — `happy-slurm-notify probe` reports
 # which partitions work.
 partition = "{partition}"
 nodelist = "{nodelist}"

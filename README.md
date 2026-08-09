@@ -1,4 +1,4 @@
-# slurm-notify 🎉
+# happy-slurm-notify 🎉
 
 Cheerful email / SMS / push notifications when your Slurm jobs finish — with a
 real description of what ran and how it went: state, runtime, CPU and memory
@@ -28,8 +28,8 @@ last lines of your log, so you often don't need to SSH in at all.
 ## Setup
 
 ```bash
-git clone https://github.com/kinseylong/slurm-notify.git
-cd slurm-notify
+git clone https://github.com/kinseylong/happy-slurm-notify.git
+cd happy-slurm-notify
 ./setup.sh
 ```
 
@@ -40,8 +40,8 @@ your address lives only in your own config file.
 Manual equivalent:
 
 ```bash
-./bin/slurm-notify init --email you@example.org
-./bin/slurm-notify doctor      # checks delivery actually works here
+./bin/happy-slurm-notify init --email you@example.org
+./bin/happy-slurm-notify doctor      # checks delivery actually works here
 ```
 
 Optionally put it on your PATH:
@@ -54,28 +54,28 @@ echo 'export PATH="$PWD/bin:$PATH"' >> ~/.bashrc
 
 ```bash
 # Submit and get notified — the script name alone is enough
-slurm-notify my_job.sh
-slurm-notify -p memory --mem=200G my_job.sh
-slurm-notify sbatch my_job.sh          # explicit form, identical
+happy-slurm-notify my_job.sh
+happy-slurm-notify -p memory --mem=200G my_job.sh
+happy-slurm-notify sbatch my_job.sh          # explicit form, identical
 
 # Watch a job you already submitted, including one running right now
-slurm-notify watch 1167425
-slurm-notify watch 1167425 1167491
+happy-slurm-notify watch 1167425
+happy-slurm-notify watch 1167425 1167491
 
 # What's being watched?
-slurm-notify list
+happy-slurm-notify list
 
 # Preview without sending
-slurm-notify test
-slurm-notify test --state OUT_OF_MEMORY
-slurm-notify report 1167171            # render a real job
-slurm-notify report 1167171 --send     # ...and send it
+happy-slurm-notify test
+happy-slurm-notify test --state OUT_OF_MEMORY
+happy-slurm-notify report 1167171            # render a real job
+happy-slurm-notify report 1167171 --send     # ...and send it
 
 # Ad-hoc message from inside a running job
-slurm-notify ping "checkpoint 3 of 7 done"
+happy-slurm-notify ping "checkpoint 3 of 7 done"
 
 # Find out where notifier jobs are able to send mail
-slurm-notify probe --partition debug
+happy-slurm-notify probe --partition debug
 ```
 
 ## How the trigger works
@@ -110,7 +110,7 @@ partition is busy, or to keep the queue clean.
 backend = "poll"
 ```
 
-Logs land in `~/.local/state/slurm-notify/daemon.log`.
+Logs land in `~/.local/state/happy-slurm-notify/daemon.log`.
 
 ### Why not `strigger` or `--mail-user`?
 
@@ -129,7 +129,7 @@ Note that `--mail-user` alone does nothing: `--mail-type` defaults to `NONE` and
 must be set. That silent no-op is the usual reason people conclude Slurm mail is
 disabled on their cluster. Check with `scontrol show config | grep MailProg`.
 
-slurm-notify exists for the content native mail can't give you: efficiency
+happy-slurm-notify exists for the content native mail can't give you: efficiency
 stats, log tails on failure, array summaries, rotating templates, phone push.
 
 ## Channels
@@ -142,13 +142,13 @@ stats, log tails on failure, array summaries, rotating templates, phone push.
 | `pushover` | anywhere with HTTPS | Paid app; needs a token and user key. |
 
 On many clusters compute nodes have no mail transport and outbound SMTP is
-firewalled, while HTTPS is open. If `slurm-notify probe` finds nowhere that can
+firewalled, while HTTPS is open. If `happy-slurm-notify probe` finds nowhere that can
 send mail, use `ntfy` or `pushover` — those also work from `ping` mid-job.
 
 ## Configuration
 
-Lives at `~/.config/slurm-notify/config.toml` (override with `--config` or
-`$SLURM_NOTIFY_CONFIG`).
+Lives at `~/.config/happy-slurm-notify/config.toml` (override with `--config` or
+`$HAPPY_SLURM_NOTIFY_CONFIG`).
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -164,7 +164,7 @@ Lives at `~/.config/slurm-notify/config.toml` (override with `--config` or
 
 ## State
 
-`~/.local/state/slurm-notify/` holds the watchlist, notifier job logs, the
+`~/.local/state/happy-slurm-notify/` holds the watchlist, notifier job logs, the
 daemon log, a sent-ledger that prevents duplicate notifications, and the
 message-rotation state.
 
