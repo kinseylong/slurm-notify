@@ -1,0 +1,185 @@
+# slurm-notify 🎉
+
+Cheerful email / SMS / push notifications when your Slurm jobs finish — with a
+real description of what ran and how it went: state, runtime, CPU and memory
+efficiency, and the tail of the log when something breaks.
+
+```
+🎉✨🏁 protein_features (1167171) — Your job crossed the finish line!
+
+Your job "protein_features" (1167171) on partition memory completed
+successfully after 4h 7m 37s.
+
+Job name           protein_features
+State              COMPLETED
+Elapsed            4h 7m 37s
+Time limit         1d 0h 0m (17% used)
+CPU efficiency     70.8%
+Memory requested   900 GB
+Peak memory used   8.6 GB (1.0% of request)
+```
+
+Every notification picks a different happy message, so you're not reading the
+same line every time. Failures get a warmer, more sympathetic set — plus the
+last lines of your log, so you often don't need to SSH in at all.
+
+**No dependencies.** Python 3.11+ standard library only.
+
+## Setup
+
+```bash
+git clone https://github.com/kinseylong/slurm-notify.git
+cd slurm-notify
+./setup.sh
+```
+
+The script asks for your email, works out where notifications can be sent from,
+writes your config, and offers to send a test message. Nothing is hard-coded —
+your address lives only in your own config file.
+
+Manual equivalent:
+
+```bash
+./bin/slurm-notify init --email you@example.org
+./bin/slurm-notify doctor      # checks delivery actually works here
+```
+
+Optionally put it on your PATH:
+
+```bash
+echo 'export PATH="$PWD/bin:$PATH"' >> ~/.bashrc
+```
+
+## Usage
+
+```bash
+# Submit and get notified — the script name alone is enough
+slurm-notify my_job.sh
+slurm-notify -p memory --mem=200G my_job.sh
+slurm-notify sbatch my_job.sh          # explicit form, identical
+
+# Watch a job you already submitted, including one running right now
+slurm-notify watch 1167425
+slurm-notify watch 1167425 1167491
+
+# What's being watched?
+slurm-notify list
+
+# Preview without sending
+slurm-notify test
+slurm-notify test --state OUT_OF_MEMORY
+slurm-notify report 1167171            # render a real job
+slurm-notify report 1167171 --send     # ...and send it
+
+# Ad-hoc message from inside a running job
+slurm-notify ping "checkpoint 3 of 7 done"
+
+# Find out where notifier jobs are able to send mail
+slurm-notify probe --partition debug
+```
+
+## How the trigger works
+
+Two backends, selected by `backend` in the config.
+
+### `dependency` (default) — Slurm fires the notification
+
+`watch` submits a tiny companion job with `--dependency=afterany:<jobid>`.
+Slurm parks it in `PENDING (Dependency)` and releases it the moment your job
+reaches any terminal state — completed, failed, timeout, OOM, or cancelled. The
+companion queries `sacct`, renders the message, and sends it, in about a second.
+
+**Nothing needs to stay running on the login node.** Log out, close your laptop,
+lose your SSH session — the trigger lives in the scheduler.
+
+Why not just trap the exit inside your job script? Because a trap never fires on
+`scancel -9`, an OOM kill, or a node failure — precisely the silent deaths you
+most want to hear about. `afterany` catches all of them.
+
+Trade-offs: the pending companion shows up in your `squeue` output, and if you
+pin it to a small partition it can queue behind other work.
+
+### `poll` — a background watcher on the submit host
+
+A detached (`setsid`) process reads a watchlist and calls `sacct` every 30s,
+notifying on terminal states and exiting after 5 minutes idle. It survives
+logout but not a reboot of the host it runs on. Use it if your notifier
+partition is busy, or to keep the queue clean.
+
+```toml
+backend = "poll"
+```
+
+Logs land in `~/.local/state/slurm-notify/daemon.log`.
+
+### Why not `strigger` or `--mail-user`?
+
+`strigger` — Slurm's own callback mechanism — usually requires SlurmUser
+privileges, so unprivileged users get `Access/permission denied`.
+
+Slurm's built-in mail may well work on your cluster, and if a bare one-line
+"job ended" message is all you want, use it and skip this tool:
+
+```bash
+#SBATCH --mail-user=you@example.org
+#SBATCH --mail-type=END,FAIL
+```
+
+Note that `--mail-user` alone does nothing: `--mail-type` defaults to `NONE` and
+must be set. That silent no-op is the usual reason people conclude Slurm mail is
+disabled on their cluster. Check with `scontrol show config | grep MailProg`.
+
+slurm-notify exists for the content native mail can't give you: efficiency
+stats, log tails on failure, array summaries, rotating templates, phone push.
+
+## Channels
+
+| Channel | Works from | Notes |
+|---|---|---|
+| `email` | hosts with a mail transport | Via local `sendmail`, falling back to SMTP on localhost. HTML + plain text. |
+| `sms` | hosts with a mail transport | Free carrier email-to-SMS gateway, e.g. `5551234567@vtext.com`. Short text only. |
+| `ntfy` | anywhere with HTTPS | Free push to your phone. Install the ntfy app, subscribe to a private topic. |
+| `pushover` | anywhere with HTTPS | Paid app; needs a token and user key. |
+
+On many clusters compute nodes have no mail transport and outbound SMTP is
+firewalled, while HTTPS is open. If `slurm-notify probe` finds nowhere that can
+send mail, use `ntfy` or `pushover` — those also work from `ping` mid-job.
+
+## Configuration
+
+Lives at `~/.config/slurm-notify/config.toml` (override with `--config` or
+`$SLURM_NOTIFY_CONFIG`).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `backend` | `"dependency"` | `dependency` or `poll` |
+| `notify_on` | `["all"]` | `["all"]`, `["fail"]`, or states like `["COMPLETED", "TIMEOUT"]` |
+| `array` | `"summary"` | `summary` = one message per array; `each` = one per task |
+| `log_tail_lines` | `25` | Lines of log to include |
+| `log_tail_on_success` | `false` | Include the log even when the job succeeded |
+| `dependency.partition` | `""` | Partition for notifier jobs; empty = cluster default |
+| `dependency.nodelist` | `""` | Pin notifier jobs to a mail-capable node |
+| `poll.interval` | `30` | Seconds between `sacct` checks |
+| `poll.idle_exit` | `300` | Seconds of empty watchlist before the daemon quits |
+
+## State
+
+`~/.local/state/slurm-notify/` holds the watchlist, notifier job logs, the
+daemon log, a sent-ledger that prevents duplicate notifications, and the
+message-rotation state.
+
+## Notes and gotchas
+
+- Job logs written to `/tmp` are **node-local** and won't be readable for the
+  log-tail excerpt. Write job output to shared storage.
+- `scontrol` forgets a job `MinJobAge` seconds after it ends (often 300), so
+  stdout/stderr paths are captured promptly; afterwards the tool falls back to
+  searching the working directory for `slurm-<jobid>.out`.
+- Accounting rows lag a job's actual end by a few seconds, so the notifier waits
+  for `sacct` to settle before rendering.
+- Array jobs: `afterany` on the parent job ID fires once the whole array is
+  done, which pairs with the default `array = "summary"`.
+
+## License
+
+MIT
