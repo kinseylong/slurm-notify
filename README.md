@@ -120,6 +120,23 @@ most want to hear about. `afterany` catches all of them.
 Trade-offs: the pending companion shows up in your `squeue` output, and if you
 pin it to a small partition it can queue behind other work.
 
+**It also counts against your job limits.** Each watched job costs one extra
+queued job for as long as the target runs, so with a per-user `MaxSubmitJobs` of
+*N* you can have at most *N*/2 notified jobs in the queue at once; the companion
+also takes a `MaxJobs` running slot for the second or so it takes to send. Check
+yours with:
+
+```bash
+sacctmgr -nP show qos format=Name,MaxJobsPU,MaxSubmitJobsPU
+sacctmgr -nP show assoc user=$USER format=Partition,QOS
+```
+
+If you bump into the cap, `sbatch` for the companion fails but **your job stays
+submitted** — you get a warning and no notification, never a lost job. To avoid
+the cost entirely, switch to `backend = "poll"` (no extra Slurm jobs at all), or
+notify only the last job in a dependency chain. Array jobs are cheap either way:
+one companion per array, not per task.
+
 ### `poll` — a background watcher on the submit host
 
 A detached (`setsid`) process reads a watchlist and calls `sacct` every 30s,
