@@ -199,8 +199,9 @@ def _loop_body(cfg: dict, log) -> None:
 
 # --------------------------------------------------------------------------
 
-def attach(job_id: str, cfg: dict) -> str:
+def attach(job_id: str, cfg: dict, description: str = "", next_steps: str = "") -> str:
     """Arrange for job_id to be reported on, using the configured backend."""
+    state.set_note(job_id, description, next_steps)
     if cfg["backend"] == "poll":
         state.add_watch(job_id, {"added": time.time()})
         pid = ensure_daemon(cfg)

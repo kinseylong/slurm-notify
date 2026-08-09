@@ -21,6 +21,11 @@ def _load(args) -> dict:
     return config.load(path)
 
 
+def _note(args) -> tuple[str, str]:
+    """The human description of what a job is for, and what to do afterwards."""
+    return (getattr(args, "note", None) or "", getattr(args, "next_steps", None) or "")
+
+
 def _report_result(result: dict, job_id: str) -> int:
     if result.get("skipped"):
         print(f"⏭  {job_id}: {result['skipped']}")
@@ -53,6 +58,9 @@ def cmd_watch(args) -> int:
         print("⚠️  No channels configured. Run `happy-slurm-notify init --email you@example.edu` first.",
               file=sys.stderr)
         return 1
+    description, next_steps = _note(args)
+    if not description:
+        print("💡 tip: add --note \"what this job is for\" so the email says what finished.")
     status = 0
     for job_id in args.jobids:
         if not jobinfo.job_exists(job_id):
@@ -60,7 +68,7 @@ def cmd_watch(args) -> int:
             status = 1
             continue
         try:
-            print(f"👀 {backends.attach(job_id, cfg)}")
+            print(f"👀 {backends.attach(job_id, cfg, description, next_steps)}")
         except jobinfo.SlurmError as exc:
             print(f"❌ {job_id}: {exc}", file=sys.stderr)
             status = 1
@@ -82,7 +90,8 @@ def cmd_list(args) -> int:
     if watchlist:
         print("\npolled jobs:")
         for job_id in watchlist:
-            print(f"  • {job_id}")
+            note = state.get_note(job_id).get("description", "")
+            print(f"  • {job_id}{' — ' + note if note else ''}")
     # Pending notifier jobs are visible in the queue by name.
     out = subprocess.run(
         ["squeue", "-h", "-u", getpass.getuser(), "-o", "%i|%j|%T|%r"],
@@ -98,12 +107,31 @@ def cmd_list(args) -> int:
     if rows:
         print("\npending notifier jobs:")
         for jid, name, st, reason in rows:
-            print(f"  • job {name[len('notify_'):]} → notifier {jid} [{st}: {reason}]")
+            target = name[len("notify_"):]
+            note = state.get_note(target).get("description", "")
+            print(f"  • job {target} → notifier {jid} [{st}: {reason}]")
+            if note:
+                print(f"      {note}")
+    return 0
+
+
+def cmd_note(args) -> int:
+    """Attach or replace the description for a job already being watched."""
+    description, next_steps = _note(args)
+    if not (description or next_steps):
+        print("usage: happy-slurm-notify note <jobid> --note \"...\" [--next-steps \"...\"]",
+              file=sys.stderr)
+        return 1
+    state.set_note(args.jobid, description, next_steps)
+    print(f"📝 noted for job {args.jobid}: {description or next_steps}")
     return 0
 
 
 def cmd_report(args) -> int:
     cfg = _load(args)
+    description, next_steps = _note(args)
+    if description or next_steps:
+        state.set_note(args.jobid, description, next_steps)
     if args.wait:
         report = notify.wait_for_terminal(args.jobid, timeout=args.wait_timeout)
     else:
@@ -151,8 +179,11 @@ def cmd_sbatch(args) -> int:
         return proc.returncode
     job_id = proc.stdout.strip().split(";")[0]
     print(f"Submitted batch job {job_id}")
+    description, next_steps = _note(args)
+    if not description:
+        print("💡 tip: add --note \"what this job is for\" so the email says what finished.")
     try:
-        print(f"👀 {backends.attach(job_id, cfg)}")
+        print(f"👀 {backends.attach(job_id, cfg, description, next_steps)}")
     except jobinfo.SlurmError as exc:
         print(f"⚠️  submitted, but could not attach notifier: {exc}", file=sys.stderr)
         return 1
@@ -192,9 +223,16 @@ def cmd_test(args) -> int:
                 )
             ],
         )
+    description, next_steps = _note(args)
+    if not args.jobid and not (description or next_steps):
+        description = "Sample job — folding 4,000 predicted STAND NTPase domains with ESMFold."
+        next_steps = "Check the per-domain pLDDT table, then pick candidates for the cosine run."
+    note = {"description": description, "next_steps": next_steps}
     if args.send:
+        if description or next_steps:
+            state.set_note(report.job_id, description, next_steps)
         return _report_result(notify.dispatch(report, cfg, force=True, dedupe=False), report.job_id)
-    rendered = render.build(report, cfg, Bag(state.bag_path()))
+    rendered = render.build(report, cfg, Bag(state.bag_path()), note=note)
     if args.html:
         print(rendered["html"])
     else:
@@ -321,12 +359,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="path to config.toml (default ~/.config/happy-slurm-notify/config.toml)",
     )
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
+    note_opts = argparse.ArgumentParser(add_help=False)
+    # No short alias: -N is sbatch's --nodes, and the implicit-sbatch shorthand
+    # would have no way to tell the two apart.
+    note_opts.add_argument(
+        "--note", default=argparse.SUPPRESS,
+        help="one or two sentences on what this job is for; shown in the notification",
+    )
+    note_opts.add_argument(
+        "--next-steps", dest="next_steps", default=argparse.SUPPRESS,
+        help="what to do once it finishes; shown in the notification",
+    )
+    # Also accepted before the subcommand, so `happy-slurm-notify --note "..." job.sh`
+    # works with the implicit-sbatch shorthand.
+    p.add_argument("--note", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--next-steps", dest="next_steps", default=None, help=argparse.SUPPRESS)
     _sub = p.add_subparsers(dest="command", required=True)
 
     class sub:  # noqa: N801 — tiny shim so every subparser inherits `common`
         @staticmethod
-        def add_parser(name, **kwargs):
-            return _sub.add_parser(name, parents=[common], **kwargs)
+        def add_parser(name, notes=False, **kwargs):
+            parents = [common, note_opts] if notes else [common]
+            return _sub.add_parser(name, parents=parents, **kwargs)
 
     s = sub.add_parser("init", help="write a starter config file")
     s.add_argument("--email", help="address to notify")
@@ -341,7 +395,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--timeout", type=float, default=180, help="seconds to wait per probe")
     s.set_defaults(func=cmd_probe)
 
-    s = sub.add_parser("watch", help="notify me when these already-submitted jobs finish")
+    s = sub.add_parser("watch", notes=True,
+                       help="notify me when these already-submitted jobs finish")
     s.add_argument("jobids", nargs="+")
     s.set_defaults(func=cmd_watch)
 
@@ -352,11 +407,15 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("list", help="show what is currently being watched")
     s.set_defaults(func=cmd_list)
 
-    s = sub.add_parser("sbatch", help="submit a job and watch it in one step")
+    s = sub.add_parser("sbatch", notes=True, help="submit a job and watch it in one step")
     s.add_argument("sbatch_args", nargs=argparse.REMAINDER)
     s.set_defaults(func=cmd_sbatch)
 
-    s = sub.add_parser("report", help="render or send the notification for a job")
+    s = sub.add_parser("note", notes=True, help="describe a job you are already watching")
+    s.add_argument("jobid")
+    s.set_defaults(func=cmd_note)
+
+    s = sub.add_parser("report", notes=True, help="render or send the notification for a job")
     s.add_argument("jobid")
     s.add_argument("--send", action="store_true", help="deliver it (default: print it)")
     s.add_argument("--wait", action="store_true", help="wait for the job to reach a final state")
@@ -373,7 +432,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--title", default="📣 Ping from your job")
     s.set_defaults(func=cmd_ping)
 
-    s = sub.add_parser("test", help="preview a notification")
+    s = sub.add_parser("test", notes=True, help="preview a notification")
     s.add_argument("--jobid", help="use a real job instead of sample data")
     s.add_argument("--state", default="COMPLETED", help="sample job state to render")
     s.add_argument("--send", action="store_true", help="actually deliver it")
@@ -394,15 +453,17 @@ def _implicit_sbatch(argv: list[str], subcommands: set[str]) -> list[str]:
     Only triggers when the first non-flag token is not a subcommand, so an
     ambiguous name can still be disambiguated by saying `sbatch` explicitly.
     """
+    # Our own options may precede the script; everything else belongs to sbatch.
+    ours = ("--config", "--note", "--next-steps")
     i = 0
     while i < len(argv):
         token = argv[i]
         if token in ("-h", "--help"):
             return argv
-        if token == "--config":
+        if token in ours:
             i += 2  # skip the flag and its value
             continue
-        if token.startswith("--config="):
+        if any(token.startswith(opt + "=") for opt in ours):
             i += 1
             continue
         if token in subcommands:
@@ -419,12 +480,51 @@ def _split_sbatch(argv: list[str], subcommands: set[str]) -> tuple[list[str], li
     argparse.REMAINDER still tries to interpret a leading -p as one of our
     flags, so everything after the `sbatch` token is captured by hand.
     """
+    # Skip the values of our own options, so a note that happens to read
+    # "list" is not mistaken for the subcommand.
+    skip_next = False
     for i, token in enumerate(argv):
+        if skip_next:
+            skip_next = False
+            continue
+        if token in ("--config", "--note", "--next-steps"):
+            skip_next = True
+            continue
         if token in subcommands:
             if token == "sbatch":
-                return argv[: i + 1], argv[i + 1:]
+                head, tail = _peel_note_flags(argv[i + 1:])
+                return argv[: i + 1] + head, tail
             return argv, None
     return argv, None
+
+
+NOTE_FLAGS = ("--note", "--next-steps")
+SCRIPT_SUFFIXES = (".sh", ".sbatch", ".slurm", ".bash", ".py")
+
+
+def _peel_note_flags(tail: list[str]) -> tuple[list[str], list[str]]:
+    """Pull our own --note/--next-steps out of an explicit `sbatch ...` tail.
+
+    Only up to the script name — past that the arguments belong to the user's
+    script, which is free to have a --note of its own.
+    """
+    ours, rest = [], []
+    i, done = 0, False
+    while i < len(tail):
+        token = tail[i]
+        if not done and token in NOTE_FLAGS and i + 1 < len(tail):
+            ours += [token, tail[i + 1]]
+            i += 2
+            continue
+        if not done and any(token.startswith(f + "=") for f in NOTE_FLAGS):
+            ours.append(token)
+            i += 1
+            continue
+        if token.endswith(SCRIPT_SUFFIXES) or Path(token).is_file():
+            done = True
+        rest.append(token)
+        i += 1
+    return ours, rest
 
 
 def main(argv=None) -> int:

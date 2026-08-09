@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -27,6 +28,10 @@ def watchlist_path() -> Path:
 
 def sent_path() -> Path:
     return ensure_dir() / "sent.json"
+
+
+def notes_path() -> Path:
+    return ensure_dir() / "notes.json"
 
 
 @contextmanager
@@ -76,6 +81,34 @@ def remove_watch(job_id: str) -> bool:
         existed = data.pop(str(job_id), None) is not None
         save_watchlist(data)
     return existed
+
+
+def set_note(job_id: str, description: str = "", next_steps: str = "") -> None:
+    """Remember what a job is for, so the notification can say so.
+
+    Written on the login node at submit time; read later by whatever process
+    renders the notification (a companion job on another node, or the daemon),
+    which is why it lives in the shared state directory rather than in memory.
+    """
+    if not (description or next_steps):
+        return
+    with file_lock("notes.lock"):
+        data = _read_json(notes_path(), {})
+        data[str(job_id)] = {
+            "description": description or "",
+            "next_steps": next_steps or "",
+            "added": time.time(),
+        }
+        if len(data) > 2000:
+            data = dict(sorted(data.items(), key=lambda kv: kv[1].get("added", 0))[-1000:])
+        _write_json(notes_path(), data)
+
+
+def get_note(job_id: str) -> dict:
+    """Look up a job's note. Array tasks inherit the parent job's note."""
+    data = _read_json(notes_path(), {})
+    job_id = str(job_id)
+    return data.get(job_id) or data.get(job_id.split("_")[0]) or {}
 
 
 def mark_sent(key: str) -> bool:

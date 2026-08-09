@@ -19,6 +19,18 @@ Memory requested   900 GB
 Peak memory used   8.6 GB (1.0% of request)
 ```
 
+Pass `--note` at submit time and the notification tells you what the job *was* —
+useful weeks later, or when three jobs finish at once:
+
+```
+📝 About this job: ESMFold on 4k STAND NTPase domains from the 2026-08 compilation.
+➡️  Next steps: check the pLDDT table, then pick the top 200 for the cosine run.
+```
+
+Notes live in the state directory keyed by job ID, so the companion job that
+sends the mail — possibly on another node, hours later — still has them. Array
+tasks inherit the parent job's note.
+
 Every notification picks a different happy message, so you're not reading the
 same line every time. Failures get a warmer, more sympathetic set — plus the
 last lines of your log, so you often don't need to SSH in at all.
@@ -58,9 +70,18 @@ happy-slurm-notify my_job.sh
 happy-slurm-notify -p memory --mem=200G my_job.sh
 happy-slurm-notify sbatch my_job.sh          # explicit form, identical
 
+# Say what the job is for — it appears in the notification
+happy-slurm-notify --note "ESMFold on 4k STAND NTPase domains" my_job.sh
+happy-slurm-notify --note "ESMFold on 4k domains" \
+                   --next-steps "check pLDDT table, pick top 200 for the cosine run" \
+                   -p gpu my_job.sh
+
 # Watch a job you already submitted, including one running right now
-happy-slurm-notify watch 1167425
+happy-slurm-notify watch 1167425 --note "re-run of the failed chunk 7"
 happy-slurm-notify watch 1167425 1167491
+
+# Add or change a description for a job already being watched
+happy-slurm-notify note 1167425 --note "what this is" --next-steps "what's next"
 
 # What's being watched?
 happy-slurm-notify list

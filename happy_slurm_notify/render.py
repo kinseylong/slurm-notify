@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from html import escape
 
+from . import state
 from .jobinfo import Report, STATE_LABEL, human_duration, human_mem, tail_file
 from .messages import Bag, pick_copy
 
@@ -118,11 +119,16 @@ def gather_log(report: Report, cfg: dict) -> tuple[str, str]:
     return "", ""
 
 
-def build(report: Report, cfg: dict, bag: Bag | None = None) -> dict:
+def build(report: Report, cfg: dict, bag: Bag | None = None, note: dict | None = None) -> dict:
     """Render subject/text/html/short for one report."""
     bag = bag or Bag()
     copy = pick_copy(report.category, bag)
     bag.save()
+
+    if note is None:
+        note = state.get_note(report.job_id)
+    description = (note.get("description") or "").strip()
+    next_steps = (note.get("next_steps") or "").strip()
 
     lead = report.lead
     name = lead.name or report.job_id
@@ -131,9 +137,11 @@ def build(report: Report, cfg: dict, bag: Bag | None = None) -> dict:
     rows = _detail_rows(report)
     log_path, log_text = gather_log(report, cfg)
 
-    text = _render_text(copy, summary, rows, log_path, log_text)
-    html = _render_html(report, copy, summary, rows, log_path, log_text)
+    text = _render_text(copy, summary, rows, log_path, log_text, description, next_steps)
+    html = _render_html(report, copy, summary, rows, log_path, log_text, description, next_steps)
     short = f"{copy['emoji']} {name} ({report.job_id}): {_badge(lead.state)} in {human_duration(lead.elapsed)}"
+    if description:
+        short += f" — {_ellipsize(description, 140)}"
     return {
         "subject": subject,
         "text": text,
@@ -142,27 +150,38 @@ def build(report: Report, cfg: dict, bag: Bag | None = None) -> dict:
         "headline": copy["headline"],
         "emoji": copy["emoji"],
         "category": report.category,
+        "description": description,
+        "next_steps": next_steps,
     }
 
 
-def _render_text(copy, summary, rows, log_path, log_text) -> str:
+def _ellipsize(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _render_text(copy, summary, rows, log_path, log_text, description="", next_steps="") -> str:
     width = max(len(label) for label, _ in rows)
     lines = [
         f"{copy['emoji']}  {copy['headline']}",
         "",
         summary,
-        "",
-        "─" * 60,
     ]
+    if description:
+        lines += ["", f"📝 About this job: {description}"]
+    lines += ["", "─" * 60]
     lines += [f"{label.ljust(width)}  {value}" for label, value in rows]
     lines.append("─" * 60)
+    if next_steps:
+        lines += ["", f"➡️  Next steps: {next_steps}"]
     if log_text:
         lines += ["", f"📜 Last lines of {log_path}:", "", log_text, ""]
     lines += ["", copy["sign_off"]]
     return "\n".join(lines)
 
 
-def _render_html(report, copy, summary, rows, log_path, log_text) -> str:
+def _render_html(report, copy, summary, rows, log_path, log_text,
+                 description="", next_steps="") -> str:
     strong, light, deep = THEME.get(report.category, THEME["other"])
     badge = _badge(report.lead.state)
 
@@ -184,6 +203,28 @@ def _render_html(report, copy, summary, rows, log_path, log_text) -> str:
         <pre style="margin:0;padding:14px;background:#0f172a;color:#e2e8f0;
           border-radius:10px;font-size:12px;line-height:1.5;overflow-x:auto;
           white-space:pre-wrap;word-break:break-word">{escape(log_text)}</pre>
+      </div>"""
+
+    note_html = ""
+    if description:
+        note_html = f"""
+      <div style="margin:18px 0 0;padding:14px 16px;background:#f8fafc;
+        border-left:4px solid {strong};border-radius:0 10px 10px 0">
+        <div style="font-size:12px;font-weight:700;letter-spacing:0.04em;
+          color:#64748b;text-transform:uppercase">📝 About this job</div>
+        <div style="margin-top:6px;font-size:14px;line-height:1.6;color:#0f172a;
+          white-space:pre-wrap">{escape(description)}</div>
+      </div>"""
+
+    next_html = ""
+    if next_steps:
+        next_html = f"""
+      <div style="margin:18px 0 0;padding:14px 16px;background:#fffbeb;
+        border-left:4px solid #f59e0b;border-radius:0 10px 10px 0">
+        <div style="font-size:12px;font-weight:700;letter-spacing:0.04em;
+          color:#92400e;text-transform:uppercase">➡️ Next steps</div>
+        <div style="margin-top:6px;font-size:14px;line-height:1.6;color:#0f172a;
+          white-space:pre-wrap">{escape(next_steps)}</div>
       </div>"""
 
     array_html = ""
@@ -212,8 +253,10 @@ def _render_html(report, copy, summary, rows, log_path, log_text) -> str:
     </div>
     <div style="padding:26px 28px">
       <p style="margin:0;font-size:15px;line-height:1.6;color:#334155">{escape(summary)}</p>
+      {note_html}
       {array_html}
       <table style="width:100%;margin:22px 0 0;border-collapse:collapse">{row_html}</table>
+      {next_html}
       {log_html}
     </div>
     <div style="padding:16px 28px 22px;text-align:center;font-size:12px;color:#94a3b8">
